@@ -180,22 +180,22 @@ test('university creation fails as one batch and .com sources retain the origina
 });
 
 function examBacklinkPayload(){return {exam:'JEE Main',date:'2026-10-22',articles:Array.from({length:6},(_,i)=>'https://example.com/article/'+(i+1)),news:Array.from({length:4},(_,i)=>'https://example.com/news/'+(i+1)),operationId:randomUUID()};}
-test('exam assignment creates 6 Articles and 4 News for each member with 30 and 34 submissions',()=>{
+test('exam assignment creates 6 Articles and 4 News for each member with 64 and 34 submissions',()=>{
  const f=backlinkFixture(),p=examBacklinkPayload();assert.throws(()=>f.context.createBacklinkExam_(f.gauranshi,p),e=>e.status===403);
- const r=f.context.createBacklinkExam_(f.admin,p);assert.equal(r.assignments.length,30);assert.equal(f.tables.Backlink_Submissions.rows.length,98);
- for(const [id,count] of [['MEM-YASH',30],['MEM-ARHAN',34],['MEM-PAYAL',34]]){const rows=r.assignments.filter(r=>r.memberId===id);assert.equal(rows.length,10);assert.equal(rows.filter(r=>r.section==='Articles').length,6);assert.equal(rows.filter(r=>r.section==='News').length,4);assert.equal(rows.reduce((n,r)=>n+r.total,0),count);assert(rows.every(r=>r.assignmentType==='Exam'&&r.exam==='JEE Main'));}
+ const r=f.context.createBacklinkExam_(f.admin,p);assert.equal(r.assignments.length,30);assert.equal(f.tables.Backlink_Submissions.rows.length,132);
+ for(const [id,count] of [['MEM-YASH',64],['MEM-ARHAN',34],['MEM-PAYAL',34]]){const rows=r.assignments.filter(r=>r.memberId===id);assert.equal(rows.length,10);assert.equal(rows.filter(r=>r.section==='Articles').length,6);assert.equal(rows.filter(r=>r.section==='News').length,4);assert.equal(rows.reduce((n,r)=>n+r.total,0),count);assert(rows.every(r=>r.assignmentType==='Exam'&&r.exam==='JEE Main'));}
  assert.equal(new Set(r.assignments.map(r=>r.examGroupId)).size,1);
- assert(r.assignments.filter(r=>r.memberId==='MEM-YASH').every(r=>!r.platforms.includes('Classified Ads')));
+ assert(r.assignments.filter(r=>r.memberId==='MEM-YASH'&&r.section==='Articles').every(r=>!r.platforms.includes('Classified Ads')));
  assert(r.assignments.filter(r=>r.memberId==='MEM-ARHAN'&&r.section==='Articles').every(r=>!r.platforms.includes('Classified Ads')));
  assert(r.assignments.filter(r=>r.memberId==='MEM-ARHAN'&&r.section==='News').every(r=>r.platforms.includes('Classified Ads')));
  assert.equal(f.context.createBacklinkExam_(f.admin,p).duplicate,true);assert.equal(f.tables.Backlink_Assignments.rows.length,30);
  assert.throws(()=>f.context.createBacklinkExam_(f.admin,{...p,operationId:randomUUID()}),e=>e.status===409);
 });
-test('Classified Ads is rejected for Articles and Yash; Arhan News needs all four submissions',()=>{
+test('Classified Ads is rejected for Articles; Arhan News needs all four submissions',()=>{
  const f=backlinkFixture(),r=f.context.createBacklinkExam_(f.admin,examBacklinkPayload()),arhan={memberId:'MEM-ARHAN',role:'employee',team:'Backlink Team',name:'Arhan'},yash={...arhan,memberId:'MEM-YASH',name:'Yash'};
  const article=r.assignments.find(r=>r.memberId===arhan.memberId&&r.section==='Articles'),news=r.assignments.find(r=>r.memberId===arhan.memberId&&r.section==='News'),yashNews=r.assignments.find(r=>r.memberId===yash.memberId&&r.section==='News');
  const payload=(row,platform,version=1)=>({assignmentId:row.id,platform,version,submissionUrl:'https://published.example/'+platform.replaceAll(' ','-'),remarks:'',operationId:randomUUID()});
- assert.throws(()=>f.context.saveBacklink_(arhan,payload(article,'Classified Ads')),e=>e.status===403);assert.throws(()=>f.context.saveBacklink_(yash,payload(yashNews,'Classified Ads')),e=>e.status===403);assert.throws(()=>f.context.saveBacklink_(yash,payload(news,'Blogger')),e=>e.status===403);
+ assert.throws(()=>f.context.saveBacklink_(arhan,payload(article,'Classified Ads')),e=>e.status===403);assert.equal(f.context.saveBacklink_(yash,payload(yashNews,'Classified Ads')).assignment.total,7);assert.throws(()=>f.context.saveBacklink_(yash,payload(news,'Blogger')),e=>e.status===403);
  let updated;for(const [i,platform] of ['Tumblr','Blogger','Diigo'].entries())updated=f.context.saveBacklink_(arhan,payload(news,platform,i+1)).assignment;
  assert.equal(updated.completed,3);assert.equal(updated.total,4);assert.equal(updated.status,'In Progress');updated=f.context.saveBacklink_(arhan,payload(news,'Classified Ads',4)).assignment;assert.equal(updated.status,'Completed');assert.equal(updated.completed,4);
  assert.equal(f.context.saveBacklink_(arhan,{...payload(news,'Classified Ads',5),submissionUrl:''}).assignment.status,'In Progress');
@@ -207,9 +207,9 @@ test('exam links reject empty or oversized sections, duplicate sources, invalid 
 
 test('CLAT with five articles and three news links produces no empty slots or inflated totals',()=>{
  const f=backlinkFixture(),p=examBacklinkPayload();p.exam='CLAT';p.articles=p.articles.slice(0,5);p.news=p.news.slice(0,3);
- const r=f.context.createBacklinkExam_(f.admin,p);assert.equal(r.assignments.length,24);assert.equal(f.tables.Backlink_Submissions.rows.length,78);
- for(const [id,total] of [['MEM-YASH',24],['MEM-ARHAN',27],['MEM-PAYAL',27]]){const rows=r.assignments.filter(r=>r.memberId===id);assert.equal(rows.filter(r=>r.section==='Articles').length,5);assert.equal(rows.filter(r=>r.section==='News').length,3);assert.equal(rows.reduce((n,r)=>n+r.total,0),total);assert(rows.every(r=>r.sourceUrl));}
- assert.equal(f.context.createBacklinkExam_(f.admin,p).duplicate,true);assert.equal(f.tables.Backlink_Submissions.rows.length,78);
+ const r=f.context.createBacklinkExam_(f.admin,p);assert.equal(r.assignments.length,24);assert.equal(f.tables.Backlink_Submissions.rows.length,105);
+ for(const [id,total] of [['MEM-YASH',51],['MEM-ARHAN',27],['MEM-PAYAL',27]]){const rows=r.assignments.filter(r=>r.memberId===id);assert.equal(rows.filter(r=>r.section==='Articles').length,5);assert.equal(rows.filter(r=>r.section==='News').length,3);assert.equal(rows.reduce((n,r)=>n+r.total,0),total);assert(rows.every(r=>r.sourceUrl));}
+ assert.equal(f.context.createBacklinkExam_(f.admin,p).duplicate,true);assert.equal(f.tables.Backlink_Submissions.rows.length,105);
 });
 
 function customUniversityPages(){return [['Overview','https://geduconnect.com/university/custom-main'],['Program & Fees','https://geduconnect.com/custom-fees'],['Admission process','https://geduconnect.com/admissions/custom'],['Placement & Career Support','https://geduconnect.com/career-services'],['Student Support','https://geduconnect.com/help/custom'],['FAQs','https://geduconnect.com/questions-custom']].map(([name,url])=>({name,url}));}
@@ -246,3 +246,16 @@ test('exam source correction rejects incomplete, duplicate, unsafe and stale inp
 test('member sessions use the current team and inactive accounts are rejected',()=>{const f=backlinkFixture(),row=f.tables.Team_Members.rows.find(r=>r['Member ID']==='MEM-PAYAL');row['Auth Subject']='MEM-PAYAL';row['Login ID']='payal@example.com';const identity={id:'MEM-PAYAL',role:'employee',loginId:'payal@example.com'};assert.equal(f.context.profile_(identity).team,'Backlink Team');row['Active Status']='Inactive';assert.throws(()=>f.context.profile_(identity),e=>e.status===403);});
 
 test('Shivani and Deepansh have three article platforms and Classified Ads only on News',()=>{const f=backlinkFixture();for(const id of ['MEM-SHIVANI','MEM-DEEPANSH','MEM-SAKSHI']){assert.deepEqual(Array.from(f.context.backlinkPlatforms_(id,{'Assignment Type':'Exam',Section:'Articles'})),['Diigo','Blogger','Tumblr']);assert.deepEqual(Array.from(f.context.backlinkPlatforms_(id,{'Assignment Type':'Exam',Section:'News'})),['Diigo','Blogger','Tumblr','Classified Ads']);}});
+
+test('Yash exam work requires all six article or seven news platforms and retains existing submissions',()=>{
+ const f=backlinkFixture(),created=f.context.createBacklinkExam_(f.admin,examBacklinkPayload()).assignments;
+ const user={memberId:'MEM-YASH',role:'employee',team:'Backlink Team',name:'Yash'};
+ for(const section of ['Articles','News']){
+  const row=created.find(r=>r.memberId==='MEM-YASH'&&r.section===section);
+  const platforms=['LinkedIn','X','Threads','Diigo','Blogger','Tumblr',...(section==='News'?['Classified Ads']:[])];
+  assert.deepEqual(Array.from(row.platforms),platforms);
+  let result;for(const [i,platform] of platforms.entries())result=f.context.saveBacklink_(user,{assignmentId:row.id,platform,submissionUrl:'https://example.com/'+platform.replaceAll(' ','-'),remarks:'',version:i+1,operationId:randomUUID()}).assignment;
+  assert.equal(result.status,'Completed');assert.equal(result.completed,platforms.length);
+  assert(result.submissions.some(s=>s.platform==='LinkedIn'&&s.submissionUrl==='https://example.com/LinkedIn'));
+ }
+});
